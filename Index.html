@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Luisito: Gestor de Edifícios</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; color: #333; }
+        #menu, #game { max-width: 600px; margin: 0 auto; padding: 20px; background: white; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        button { padding: 10px 20px; margin: 10px 5px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .event { margin: 15px 0; padding: 10px; background: #e9ecef; border-radius: 5px; }
+        .status { font-weight: bold; color: #28a745; }
+        .warning { color: #dc3545; }
+        #high-scores table { width: 100%; border-collapse: collapse; }
+        #high-scores th, #high-scores td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        #high-scores th { background: #007bff; color: white; }
+        #feedback { margin: 10px 0; padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 5px; color: #155724; }
+        #feedback.warning { background: #f8d7da; border-color: #f5c6cb; color: #721c24; }
+    </style>
+</head>
+<body>
+
+<div id="menu">
+    <h1>Luisito: Gestor de Edifícios</h1>
+    <button onclick="showSection('history')">História e Regras</button>
+    <button onclick="showSection('high-scores')">High Scores</button>
+    <button onclick="startGame()">Jogar</button>
+    <button onclick="window.close()">Sair</button>
+
+    <div id="history" style="display: none;">
+        <h2>História</h2>
+        <p>Tu és Luisito, um diretor de operações ambicioso numa empresa de gestão de edifícios. O teu cliente confia em ti para manter tudo a correr: segurança, limpeza, manutenção. Mas o dia a dia traz dilemas – arriscas pela segurança ou cortas custos? O objetivo: sobreviver o máximo possível sem bancarrota, despedimento ou perda do cliente!</p>
+        <h2>Regras Básicas</h2>
+        <ul>
+            <li>Toma decisões em eventos diários: escolhe opções que afetam dinheiro, satisfação da equipa, cliente, subcontratados, stakeholders internos, margem e revenue.</li>
+            <li>Mantém satisfações >50% para evitar problemas; dinheiro >0 para não falir; margem >0%.</li>
+            <li>Renova contrato anualmente – cliente satisfeito = mais tempo!</li>
+            <li>Game over: acidente grave, bancarrota ou satisfação zero.</li>
+            <li>High Score: Calculado por tempo, satisfação e dinheiro – bate os teus records!</li>
+        </ul>
+        <button onclick="showSection('menu')">Voltar</button>
+    </div>
+
+    <div id="high-scores" style="display: none;">
+        <h2>High Scores</h2>
+        <table id="scores-table">
+            <thead><tr><th>Nome</th><th>Score</th><th>Tempo</th><th>Satisfação Média</th><th>Dinheiro</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <button onclick="showSection('menu')">Voltar</button>
+    </div>
+</div>
+
+<div id="game" style="display: none;">
+    <h1>Luisito: Gestor de Edifícios</h1>
+    <div id="status"></div>
+    <div id="feedback"></div>
+    <div id="events"></div>
+    <div id="end-month" style="display: none;">
+        <p id="month-summary"></p>
+        <button onclick="nextMonth()">Avançar para o Próximo Mês</button>
+    </div>
+    <div id="annual-planning" style="display: none;">
+        <h2>Planejamento Anual</h2>
+        <p>Escolhe uma ação para o próximo ano:</p>
+        <div id="annual-actions"></div>
+    </div>
+    <div id="game-over" style="display: none;">
+        <h2>Game Over!</h2>
+        <p id="game-over-reason"></p>
+        <p id="final-score"></p>
+        <input type="text" id="player-name" placeholder="Teu Nome" />
+        <button onclick="saveHighScore()">Salvar High Score</button>
+        <button onclick="restartGame()">Reiniciar</button>
+    </div>
+</div>
+
+<script>
+    // Variáveis do Jogo
+    let money = 10000; // Dinheiro inicial
+    let teamSatisfaction = 70; // Satisfação da equipa (0-100)
+    let clientSatisfaction = 70; // Satisfação do cliente
+    let subSatisfaction = 70; // Satisfação dos subcontratados
+    let stakeholdersSatisfaction = 70; // Nova: Satisfação dos stakeholders internos
+    let margin = 20; // Nova: Margem de lucro (%)
+    let revenue = 5000; // Nova: Revenue mensal inicial (€)
+    let totalRevenue = 0; // Para acumular revenue total no high score
+    let month = 1; // Mês atual (1-12)
+    let year = 1; // Ano atual
+    let totalMonths = 0; // Meses totais para score
+    let penalties = 0; // Penalidades acumuladas
+    let eventsPerMonth = 4; // Eventos por mês
+    let currentEventIndex = 0;
+    let gameActive = true;
+
+    // Pool de Eventos (modificados com impactos nas novas variáveis, 3 opções cada)
+    const events = [
+        { 
+            desc: "É necessário limpar a cobertura mas ninguém está disponível.", 
+            severity: 'high',
+            options: [
+                { text: "Contratar supervisão externa", effects: { money: -1500, clientSatisfaction: 5, stakeholdersSatisfaction: 5, margin: -5 }, successDesc: "Supervisão externa garantiu segurança, agradando cliente e stakeholders, mas reduziu margem." },
+                { text: "Avançar sem supervisão", effects: { money: 500, margin: 5, risk: 0.3 }, successDesc: "Sorte! O trabalho foi concluído sem incidentes.", failureDesc: "Um trabalhador caiu devido à falta de supervisão, sofrendo lesão fatal – foste despedido por negligência!" },
+                { text: "Usar equipa interna sobrecarregada", effects: { teamSatisfaction: -5, subSatisfaction: 5, margin: -3 }, successDesc: "A equipa interna supervisionou, mas ficou exausta." }
+            ]
+        },
+        { 
+            desc: "Cliente queixou-se da limpeza.", 
+            severity: 'low',
+            options: [
+                { text: "Aumentar equipa de limpeza", effects: { money: -1000, clientSatisfaction: 15, stakeholdersSatisfaction: 5, margin: -5 }, successDesc: "Mais pessoal de limpeza agradou o cliente e stakeholders, mas custou caro." },
+                { text: "Ignorar a queixa", effects: { risk: 0.2 }, successDesc: "O cliente não insistiu na queixa.", failureDesc: "O cliente ficou furioso com a sujeira, ameaçando cancelar o contrato." },
+                { text: "Treinar equipa atual", effects: { money: -500, clientSatisfaction: 10, teamSatisfaction: -5, margin: -3 }, successDesc: "O treino melhorou a limpeza, mas a equipa ficou sobrecarregada." }
+            ]
+        },
+        { 
+            desc: "Problema elétrico no elevador.", 
+            severity: 'low',
+            options: [
+                { text: "Reparar imediatamente", effects: { money: -1000, clientSatisfaction: 10, stakeholdersSatisfaction: 5, margin: -5 }, successDesc: "O elevador foi reparado, deixando o cliente e stakeholders satisfeitos." },
+                { text: "Adiar reparo", effects: { money: 500, margin: 5, risk: 0.2 }, successDesc: "O elevador aguentou por agora.", failureDesc: "O elevador ficou preso, irritando os ocupantes – chamaste resgate." },
+                { text: "Contratar técnico mais barato", effects: { money: -700, clientSatisfaction: 5, subSatisfaction: -5, margin: -3 }, successDesc: "O técnico barato consertou o elevador, mas subcontratados reclamaram." }
+            ]
+        },
+        { 
+            desc: "Conflito na equipa.", 
+            severity: 'medium',
+            options: [
+                { text: "Organizar formação de equipa", effects: { money: -800, teamSatisfaction: 15, stakeholdersSatisfaction: 5, margin: -5 }, successDesc: "A formação resolveu o conflito, melhorando o moral e agradando stakeholders." },
+                { text: "Ignorar o conflito", effects: { risk: 0.25 }, successDesc: "O conflito acalmou sozinho.", failureDesc: "O conflito escalou, causando atrasos e insatisfação." },
+                { text: "Mediar com supervisor", effects: { teamSatisfaction: -5, subSatisfaction: 10, margin: -3 }, successDesc: "O supervisor mediou, mas a equipa sentiu-se menos valorizada." }
+            ]
+        },
+        { 
+            desc: "Oportunidade de trabalho extra.", 
+            severity: 'medium',
+            options: [
+                { text: "Recusar o contrato", effects: { teamSatisfaction: 5, stakeholdersSatisfaction: 5 }, successDesc: "Recusaste o contrato, mantendo a equipa e stakeholders aliviados." },
+                { text: "Aceitar com equipa atual", effects: { money: 2000, revenue: 1000, margin: 5, risk: 0.3 }, successDesc: "O trabalho extra correu bem, aumentando lucros e revenue.", failureDesc: "A equipa sobrecarregada falhou, irritando ambos os clientes." },
+                { text: "Contratar subcontratados adicionais", effects: { money: 1000, revenue: 500, subSatisfaction: -5, margin: -3 }, successDesc: "Os subcontratados lidaram com o trabalho, mas cobraram mais." }
+            ]
+        },
+        // Eventos novos com novas variáveis
+        { 
+            desc: "Inspeção de segurança.", 
+            severity: 'medium',
+            options: [
+                { text: "Investir em conformidade", effects: { money: -1200, stakeholdersSatisfaction: 10, clientSatisfaction: 5, margin: -5 }, successDesc: "Investimento em segurança passou na inspeção, agradando stakeholders." },
+                { text: "Ignorar preparativos", effects: { money: 500, margin: 5, risk: 0.25 }, successDesc: "Sorte! Inspeção passou sem problemas.", failureDesc: "Falhas de segurança detectadas, multada a empresa." },
+                { text: "Preparação parcial", effects: { money: -600, stakeholdersSatisfaction: 5, teamSatisfaction: -5, margin: -3 }, successDesc: "Preparação parcial passou na inspeção, mas equipa sobrecarregada." }
+            ]
+        },
+        { 
+            desc: "Oportunidade de novo contrato.", 
+            severity: 'high',
+            options: [
+                { text: "Recusar contrato", effects: { stakeholdersSatisfaction: 5, teamSatisfaction: 5 }, successDesc: "Recusaste, mantendo estabilidade." },
+                { text: "Aceitar sem modernizar", effects: { money: 3000, revenue: 2000, margin: 10, risk: 0.3 }, successDesc: "Contrato aceito com sucesso.", failureDesc: "Cliente cancelou por falhas graves – stakeholders despediram-te!" },
+                { text: "Modernizar parcialmente", effects: { money: -1500, revenue: 1000, clientSatisfaction: 5, stakeholdersSatisfaction: -5, margin: -5 }, successDesc: "Modernização parcial ganhou contrato, mas stakeholders preocupados." }
+            ]
+        }
+        // Adicione mais eventos conforme necessário
+    ];
+
+    // Pool de Ações Anuais (ajustado para novas variáveis se necessário)
+    const annualActions = [
+        { name: "Expandir Equipa de Manutenção", benefit: { clientSatisfaction: 15 }, penalty: { margin: -10 } },
+        { name: "Treinamento em Segurança", benefit: { teamSatisfaction: 20, stakeholdersSatisfaction: 10 }, penalty: { money: -2000 } },
+        // ... Adapte o restante com novas variáveis se desejar
+    ];
+
+    // High Scores (usando localStorage)
+    let highScores = JSON.parse(localStorage.getItem('highScores')) || [];
+
+    function showSection(section) {
+        document.querySelectorAll('#menu > div').forEach(d => d.style.display = 'none');
+        if (section !== 'menu') document.getElementById(section).style.display = 'block';
+    }
+
+    function startGame() {
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('game').style.display = 'block';
+        resetGame();
+        updateStatus();
+        generateEvents();
+    }
+
+    function resetGame() {
+        money = 10000;
+        teamSatisfaction = 70;
+        clientSatisfaction = 70;
+        subSatisfaction = 70;
+        stakeholdersSatisfaction = 70;
+        margin = 20;
+        revenue = 5000;
+        totalRevenue = 0;
+        month = 1;
+        year = 1;
+        totalMonths = 0;
+        penalties = 0;
+        gameActive = true;
+        currentEventIndex = 0;
+        document.getElementById('feedback').innerHTML = '';
+    }
+
+    function updateStatus() {
+        document.getElementById('status').innerHTML = `
+            <p class="status">Ano: ${year} | Mês: ${month}/12</p>
+            <p>Dinheiro: ${money}€</p>
+            <p>Satisfação Equipa: ${teamSatisfaction}%</p>
+            <p>Satisfação Cliente: ${clientSatisfaction}%</p>
+            <p>Satisfação Subcontratados: ${subSatisfaction}%</p>
+            <p>Satisfação Stakeholders Internos: ${stakeholdersSatisfaction}%</p>
+            <p>Margem: ${margin}%</p>
+            <p>Revenue Mensal: ${revenue}€</p>
+        `;
+        checkGameOver();
+    }
+
+    function generateEvents() {
+        const eventsDiv = document.getElementById('events');
+        eventsDiv.innerHTML = '';
+        // Evitar repetições: embaralhar e selecionar únicos
+        const shuffledEvents = [...events].sort(() => Math.random() - 0.5).slice(0, eventsPerMonth);
+        shuffledEvents.forEach(randomEvent => {
+            const eventElem = document.createElement('div');
+            eventElem.className = 'event';
+            eventElem.innerHTML = `<p>${randomEvent.desc}</p>`;
+            randomEvent.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.textContent = opt.text;
+                btn.onclick = () => handleChoice(opt, randomEvent, eventElem);
+                eventElem.appendChild(btn);
+            });
+            eventsDiv.appendChild(eventElem);
+        });
+        currentEventIndex = 0;
+    }
+
+    function handleChoice(opt, event, eventElem) {
+        let feedbackText = opt.successDesc || '';
+        let isFailure = false;
+
+        Object.keys(opt.effects || {}).forEach(key => {
+            if (key === 'money') money += opt.effects[key];
+            else if (key === 'teamSatisfaction') teamSatisfaction = Math.max(0, Math.min(100, teamSatisfaction + opt.effects[key]));
+            else if (key === 'clientSatisfaction') clientSatisfaction = Math.max(0, Math.min(100, clientSatisfaction + opt.effects[key]));
+            else if (key === 'subSatisfaction') subSatisfaction = Math.max(0, Math.min(100, subSatisfaction + opt.effects[key]));
+            else if (key === 'stakeholdersSatisfaction') stakeholdersSatisfaction = Math.max(0, Math.min(100, stakeholdersSatisfaction + opt.effects[key]));
+            else if (key === 'margin') margin = Math.max(-100, Math.min(100, margin + opt.effects[key]));
+            else if (key === 'revenue') revenue += opt.effects[key];
+            else if (key === 'risk') {
+                if (Math.random() < opt.effects[key]) {
+                    isFailure = true;
+                    feedbackText = opt.failureDesc;
+                    if (event.severity === 'high') {
+                        gameOver(feedbackText);
+                    } else if (event.severity === 'medium') {
+                        money -= 2000;
+                        teamSatisfaction -= 15;
+                        clientSatisfaction -= 10;
+                        stakeholdersSatisfaction -= 10;
+                        penalties += 2000;
+                        feedbackText += " (Penalidade moderada: -2000€, -15% equipa, -10% cliente, -10% stakeholders)";
+                    } else { // low
+                        money -= 500;
+                        clientSatisfaction -= 10;
+                        stakeholdersSatisfaction -= 5;
+                        penalties += 500;
+                        feedbackText += " (Penalidade leve: -500€, -10% cliente, -5% stakeholders)";
+                    }
+                }
+            }
+        });
+
+        // Acumular revenue mensal
+        totalRevenue += revenue;
+
+        // Mostrar feedback
+        const feedbackDiv = document.getElementById('feedback');
+        feedbackDiv.innerText = feedbackText;
+        feedbackDiv.className = isFailure ? 'warning' : '';
+        feedbackDiv.scrollIntoView({ behavior: 'smooth' });
+
+        eventElem.style.display = 'none';
+        currentEventIndex++;
+        updateStatus();
+        if (currentEventIndex >= eventsPerMonth) showEndMonth();
+    }
+
+    function showEndMonth() {
+        document.getElementById('events').style.display = 'none';
+        const summary = `Fim do Mês ${month}: Dinheiro: ${money}€, Satisfações: Equipa ${teamSatisfaction}%, Cliente ${clientSatisfaction}%, Sub ${subSatisfaction}%, Stakeholders ${stakeholdersSatisfaction}%, Margem: ${margin}%, Revenue: ${revenue}€`;
+        document.getElementById('month-summary').innerText = summary;
+        document.getElementById('end-month').style.display = 'block';
+    }
+
+    function nextMonth() {
+        totalMonths++;
+        month++;
+        if (month > 12) {
+            month = 1;
+            year++;
+            checkRenewal();
+        } else {
+            document.getElementById('end-month').style.display = 'none';
+            document.getElementById('events').style.display = 'block';
+            document.getElementById('feedback').innerHTML = '';
+            updateStatus();
+            generateEvents();
+        }
+    }
+
+    function checkRenewal() {
+        if (clientSatisfaction < 50) {
+            gameOver('Cliente não renovou o contrato!');
+        } else {
+            showAnnualPlanning();
+        }
+    }
+
+    function showAnnualPlanning() {
+        document.getElementById('end-month').style.display = 'none';
+        const actionsDiv = document.getElementById('annual-actions');
+        actionsDiv.innerHTML = '';
+        const randomActions = annualActions.sort(() => 0.5 - Math.random()).slice(0, 5);
+        randomActions.forEach(action => {
+            const btn = document.createElement('button');
+            btn.textContent = action.name;
+            btn.onclick = () => applyAnnualAction(action);
+            actionsDiv.appendChild(btn);
+        });
+        document.getElementById('annual-planning').style.display = 'block';
+    }
+
+    function applyAnnualAction(action) {
+        // Aplicar benefícios e penalidades (incluindo novas variáveis)
+        Object.keys(action.benefit || {}).forEach(key => {
+            if (key === 'clientSatisfaction') clientSatisfaction += action.benefit[key];
+            else if (key === 'teamSatisfaction') teamSatisfaction += action.benefit[key];
+            else if (key === 'subSatisfaction') subSatisfaction += action.benefit[key];
+            else if (key === 'stakeholdersSatisfaction') stakeholdersSatisfaction += action.benefit[key];
+            else if (key === 'margin') margin += action.benefit[key];
+            else if (key === 'revenue') revenue += action.benefit[key];
+        });
+        Object.keys(action.penalty || {}).forEach(key => {
+            if (key === 'money') money += action.penalty[key];
+            else if (key === 'margin') margin += action.penalty[key];
+            // ... Adicione mais
+        });
+        document.getElementById('annual-planning').style.display = 'none';
+        document.getElementById('events').style.display = 'block';
+        document.getElementById('feedback').innerHTML = '';
+        updateStatus();
+        generateEvents();
+    }
+
+    function checkGameOver() {
+        if (!gameActive) return;
+        if (money < 0) gameOver('Bancarrota!');
+        if (teamSatisfaction <= 0 || clientSatisfaction <= 0 || subSatisfaction <= 0 || stakeholdersSatisfaction <= 0) gameOver('Satisfação zero - despedido!');
+        if (margin <= 0) gameOver('Margem negativa persistente - empresa considera-te ineficiente!');
+    }
+
+    function gameOver(reason) {
+        gameActive = false;
+        document.getElementById('events').style.display = 'none';
+        document.getElementById('end-month').style.display = 'none';
+        document.getElementById('annual-planning').style.display = 'none';
+        document.getElementById('game-over-reason').innerText = reason;
+        const avgSat = (teamSatisfaction + clientSatisfaction + subSatisfaction + stakeholdersSatisfaction) / 4;
+        const timeScore = totalMonths * 100 * 1.5; // 35% peso aproximado
+        const satScore = (avgSat / 100) * 6000; // 30%
+        const moneyScore = Math.min(money * 0.5, 10000); // 15%
+        const marginScore = (margin / 100) * 4000; // 10%
+        const revenueScore = Math.min(totalRevenue * 0.1, 20000); // 10%
+        const totalScore = timeScore + satScore + moneyScore + marginScore + revenueScore - penalties;
+        document.getElementById('final-score').innerText = `Score Final: ${Math.round(totalScore)} | Tempo: ${totalMonths} meses | Satisfação Média: ${Math.round(avgSat)}% | Dinheiro: ${money}€ | Margem: ${margin}% | Revenue Total: ${totalRevenue}€`;
+        document.getElementById('game-over').style.display = 'block';
+    }
+
+    function saveHighScore() {
+        const name = document.getElementById('player-name').value || 'Anónimo';
+        const avgSat = (teamSatisfaction + clientSatisfaction + subSatisfaction + stakeholdersSatisfaction) / 4;
+        const timeScore = totalMonths * 100 * 1.5;
+        const satScore = (avgSat / 100) * 6000;
+        const moneyScore = Math.min(money * 0.5, 10000);
+        const marginScore = (margin / 100) * 4000;
+        const revenueScore = Math.min(totalRevenue * 0.1, 20000);
+        const totalScore = timeScore + satScore + moneyScore + marginScore + revenueScore - penalties;
+        highScores.push({ name, score: Math.round(totalScore), time: totalMonths, avgSat: Math.round(avgSat), money });
+        highScores.sort((a, b) => b.score - a.score);
+        highScores = highScores.slice(0, 10);
+        localStorage.setItem('highScores', JSON.stringify(highScores));
+        loadHighScores();
+        document.getElementById('game-over').style.display = 'none';
+        document.getElementById('menu').style.display = 'block';
+        showSection('high-scores');
+    }
+
+    function loadHighScores() {
+        const tbody = document.querySelector('#scores-table tbody');
+        tbody.innerHTML = '';
+        highScores.forEach(score => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${score.name}</td><td>${score.score}</td><td>${score.time} meses</td><td>${score.avgSat}%</td><td>${score.money}€</td>`;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function restartGame() {
+        document.getElementById('game-over').style.display = 'none';
+        startGame();
+    }
+
+    // Carregar high scores no início
+    loadHighScores();
+</script>
+
+</body>
+</html>
